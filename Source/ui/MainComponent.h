@@ -254,7 +254,14 @@ private:
         matchSwitch.setToggleState (true, juce::dontSendNotification);
         add (matchSwitch, "Play Before and After equally loud, so louder doesn't pass for better.", [this] { player.matchLoudness = matchSwitch.getToggleState(); player.setEarlier (applied.before != nullptr && doc.get() == applied.after ? applied.before : nullptr, earlierGain()); });
         for (juce::Component* c : std::initializer_list<juce::Component*> { &reels, &meters, &numbers }) root.addAndMakeVisible (c);
-        reels.onWind = [this] (double s) { const auto by = (juce::int64) (s * doc.rate()); if (player.isPlaying()) player.moveTo (juce::jlimit ((juce::int64) 0, doc.length(), player.getPosition() + by)); else goTo (doc.cursor + by); };
+        reels.onGrab = [this] { if (! doc.isEmpty()) { tapeAt = (double) (player.isPlaying() ? player.getPosition() : doc.cursor); player.grab (tapeAt); } };
+        reels.onWind = [this] (double s)
+        {
+            if (doc.isEmpty()) return;
+            tapeAt = juce::jlimit (0.0, (double) doc.length(), tapeAt + s * doc.rate()); player.pullTo (tapeAt);
+            if (! player.isPlaying()) goTo ((juce::int64) tapeAt);
+        };
+        reels.onLetGo = [this] { player.letGo (player.isPlaying() ? (juce::int64) tapeAt : doc.cursor); };
     }
     void setUpPanel()
     {
@@ -427,6 +434,7 @@ private:
         if (t != timeText || b != belowTime) { timeText = t; belowTime = b; root.repaint (timeArea()); }
     }
     bool wasPlaying = false;
+    double tapeAt = 0;                                            // where the reels were pulled to
 
     // ---------------------------------------------------------------- playing
     void play()

@@ -1,7 +1,7 @@
 ; The Cutting Room by Umberfield Audio: the Windows installer (Inno Setup 6), made by .github/workflows/build.yml.
 ;   app   C:\Program Files\Umberfield Audio\The Cutting Room, with a Desktop shortcut you can untick
 #ifndef MyVersion
-  #define MyVersion "0.1.0"
+  #define MyVersion "0.1.1"
 #endif
 #define MyApp "The Cutting Room"
 #define MyExe "The Cutting Room.exe"

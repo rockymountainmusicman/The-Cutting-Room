@@ -48,3 +48,4 @@ Northgate12|Northgate 12|Northgate 12|{97D636B0-B178-47FF-AD25-083577B775F3}|a:u
 Marlow73|Marlow 73|Marlow 73|{106A2E3C-799E-4F50-A088-74E570849F80}|a:uFx Audio/Marlow 73||d:Marlow 73
 TheBricklayer|The Bricklayer|The Bricklayer|{6E010A51-6F60-4E0B-B356-4B0A07576C33}|||
 TheDirectLine|The Direct Line|The Direct Line|{3F433CF3-D76C-4D4E-BFA4-FEDD08592F92}|||
+TheContraption|The Contraption|The Contraption|{55662621-CFB6-4059-A4C8-3F8B11C21FDE}||d:Umberfield Audio/The Contraption|

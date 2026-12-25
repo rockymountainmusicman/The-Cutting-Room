@@ -82,6 +82,45 @@ namespace selftest
             check (near ((double) p.getPosition(), sr, 1200), "and keeps time");
         }
 
+        // ---- the tape in the hand
+        {
+            const double two = juce::MathConstants<double>::twoPi, dev = 44100;
+            juce::AudioBuffer<float> t (2, 480000);
+            for (int i = 0; i < t.getNumSamples(); ++i) for (int c = 0; c < 2; ++c) t.setSample (c, i, (float) (0.5 * std::sin (two * 500 * i / sr)));
+            Player p; p.setSong (songOf (std::move (t), sr)); p.prepareFor (dev);
+            std::vector<float> v; juce::AudioBuffer<float> b (2, 128); double at = 240000, due = 0; juce::Random r (3);
+            // a mouse: a new position every 8 to 25 ms while the hand moves at this many times the song's speed
+            auto pull = [&] (double speed, double seconds)
+            {
+                const size_t from = v.size(); double since = 0;
+                for (int n = (int) (seconds * dev / 128); --n >= 0;)
+                {
+                    since += 128 / dev; due -= 128 / dev;
+                    if (due <= 0) { at += speed * since * sr; since = 0; p.pullTo (at); due = 0.008 + 0.017 * r.nextDouble(); }
+                    p.process (b.getArrayOfWritePointers(), 128); v.insert (v.end(), b.getReadPointer (0), b.getReadPointer (0) + 128);
+                }
+                return std::vector<float> (v.begin() + (std::ptrdiff_t) from, v.end());
+            };
+            auto pitch = [&] (const std::vector<float>& s) { int up = 0; const size_t a = s.size() / 3; for (size_t i = a; i < s.size(); ++i) up += s[i - 1] <= 0 && s[i] > 0; return up * dev / (double) (s.size() - a); };
+            p.grab (at);
+            const auto rest = pull (0, 0.3), ahead = pull (1, 1.5), back = pull (-1, 1.5), slow = pull (0.4, 1.5), quick = pull (3, 1);
+            auto still = pull (0, 1);
+            check (rms (rest, 0, (int) rest.size()) < -100, "the tape makes no sound at rest");
+            check (near (pitch (ahead), 500, 12) && near (pitch (back), 500, 12) && near (pitch (slow), 200, 8) && near (pitch (quick), 1500, 40),
+                   "pulled by hand, the pitch follows the speed (" + juce::String (pitch (ahead), 0) + ", back " + juce::String (pitch (back), 0) + ", slow " + juce::String (pitch (slow), 0) + ", quick " + juce::String (pitch (quick), 0) + " Hz)");
+            check (rms (still, 22050, 40000) < -80 && near ((double) p.getPosition(), at, 2), "and it stops where the hand stops");
+            pull (1, 0.5); p.letGo ((juce::int64) at); pull (0, 0.3);
+            float jump = 0; for (size_t i = 2; i < v.size(); ++i) jump = juce::jmax (jump, std::abs (v[i] - 2 * v[i - 1] + v[i - 2]));
+            check (jump < 0.06f, "without clicks (" + juce::String (jump, 3) + ")");         // a 1.5 kHz sine alone makes 0.023
+
+            auto song = songOf (music (sr, 4), sr);
+            Player q; q.setSong (song); q.prepareFor (sr); q.play (48000); playAll (q, sr, 9600, 480);
+            q.grab ((double) q.getPosition()); playAll (q, sr, 4800, 480);
+            check (q.isPlaying() && rms (playAll (q, sr, 4800, 480), 0, 4800) < -100, "a hand on the reel holds a playing song");
+            q.letGo (96000); const auto on = playAll (q, sr, 9600, 480);
+            check (rms (on, 4800, 9600) > -40 && near ((double) q.getPosition(), 96000 + 9600, 1000), "and it plays on from there when let go");
+        }
+
         // ---- the chain
         Chain chain; chain.prepare (sr);
         auto song = songOf (music (sr, 8), sr);

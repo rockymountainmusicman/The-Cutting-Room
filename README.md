@@ -29,6 +29,7 @@ Loudness (LUFS, BS.1770), true peak, loudness range and mono safety, for the who
 | Key | |
 |---|---|
 | Space | Play from the cursor, stop and go back |
+| Drag the reels | Pull the tape by hand and hear it, forwards and backwards, at the speed of the hand |
 | Shift + Space | Stop where you are |
 | L, B, M | Loop, Before / After, marker |
 | Mouse wheel, + and - | Zoom, down to single samples |

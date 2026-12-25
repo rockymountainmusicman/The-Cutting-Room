@@ -46,6 +46,9 @@ private:
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent (s), false);
             setResizable (true, false); setResizeLimits (992, 600, 10000, 10000);
+           #if JUCE_LINUX
+            if (s.getValue ("window").isNotEmpty()) { centreWithSize (1200, 750); setVisible (true); }      // a window restored to full size before it is shown can come up tiny
+           #endif
             if (s.getValue ("window").isEmpty() || ! restoreWindowStateFromString (s.getValue ("window")))
             {
                 const auto a = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;

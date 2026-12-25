@@ -7,6 +7,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Document.h"
+#include "Scrub.h"
 
 namespace cuttingroom
 {
@@ -32,6 +33,10 @@ public:
     void stop() { playing = false; }
     bool isPlaying() const { return playing; }
     void moveTo (juce::int64 where) { position = where; jumped = true; }
+    // the tape in the hand: the song sounds as it is pulled to and fro. A song that was playing waits, and goes on when it is let go.
+    void grab (double at) { hand = at; grabbed = true; held = true; }
+    void pullTo (double at) { hand = at; }
+    void letGo (juce::int64 at) { moveTo (at); held = false; }
     juce::int64 getPosition() const { return shown; }   // what is heard now
     // looped: round and round the span. Not looped: a song that plays into the span stops at its end.
     void setLoop (bool on, Span s) { const juce::SpinLock::ScopedLockType l (songLock); looping = on && s.length() > 64; loop = s; }
@@ -76,9 +81,11 @@ public:
             if (! l.isLocked()) { for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::clear (out[c], n); return; }
             now = song; before = earlier; beforeGain = earlierGain; looped = looping; lp = loop;
         }
-        if (now == nullptr || (! playing && level <= 0.0f)) { idle (out, n); return; }
+        const bool inHand = held, run = playing && ! inHand;
+        if (now != nullptr && level <= 0.0f && (inHand || handLevel > 0.0f)) { scrubbed (*now, inHand, out, n); return; }
+        if (now == nullptr || (! run && level <= 0.0f)) { idle (out, n); return; }
         if (rateChanged.exchange (false)) prepare();
-        if (jumped.exchange (false)) { at = position; have = 0; endsAt = -1; for (auto& r : resampler) r.reset(); }
+        if (! inHand && jumped.exchange (false)) { at = position; have = 0; endsAt = -1; for (auto& r : resampler) r.reset(); }
 
         const double ratio = now->rate / deviceRate;
         if (std::abs (ratio - 1.0) < 1.0e-9)
@@ -113,14 +120,14 @@ public:
         const float step = (float) (1.0 / (0.006 * deviceRate));
         for (int i = 0; i < n; ++i)
         {
-            level = juce::jlimit (0.0f, 1.0f, level + (playing ? step : -step));
+            level = juce::jlimit (0.0f, 1.0f, level + (run ? step : -step));
             out[0][i] *= level; out[1][i] *= level;
         }
         meter (out, n);
         juce::int64 heard = at - have - (chainRan ? latency : 0);
         if (looped && heard < lp.a && at >= lp.a) heard += lp.length();
         shown = juce::jlimit ((juce::int64) 0, now->length, heard);
-        if (! looped && (heard >= now->length || (endsAt >= 0 && heard >= endsAt))) playing = false;
+        if (run && ! looped && (heard >= now->length || (endsAt >= 0 && heard >= endsAt))) playing = false;
     }
 
 private:
@@ -138,7 +145,8 @@ private:
     juce::CriticalSection chainLock;
     juce::AudioProcessor* chain = nullptr;
 
-    std::atomic<bool> playing { false }, jumped { false }, rateChanged { false }, matchReset { false };
+    std::atomic<bool> playing { false }, jumped { false }, rateChanged { false }, matchReset { false }, held { false }, grabbed { false };
+    std::atomic<double> hand { 0.0 };
     std::atomic<juce::int64> position { 0 }, shown { 0 };
 
     // audio thread
@@ -147,6 +155,8 @@ private:
     float level = 0.0f, mix = 0.0f, matchGain = 1.0f;
     int have = 0, latency = 0, ringAt = 0;
     bool chainRan = false;
+    Scrub scrub;
+    float handLevel = 0.0f;
     juce::AudioBuffer<float> staged { 2, 8192 }, dry { 2, kBlock }, wet { 2, kBlock }, ring { 2, 1 << 17 }, mono { 1, 4096 };
     juce::WindowedSincInterpolator resampler[2];
     juce::MidiBuffer midi;
@@ -173,6 +183,20 @@ private:
         for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::clear (out[c], n);
         if (jumped.exchange (false)) { at = position; have = 0; }
         shown = at; level = 0.0f;
+    }
+
+    void scrubbed (const Song& now, bool inHand, float* const* out, int n)
+    {
+        if (grabbed.exchange (false) && handLevel <= 0.0f) scrub.start (hand);
+        scrub.render (now, hand, deviceRate, out, n);
+        const float step = (float) (1.0 / (0.01 * deviceRate));
+        for (int i = 0; i < n; ++i)
+        {
+            handLevel = juce::jlimit (0.0f, 1.0f, handLevel + (inHand ? step : -step));
+            out[0][i] *= handLevel; out[1][i] *= handLevel;
+        }
+        meter (out, n);
+        shown = juce::jlimit ((juce::int64) 0, now.length, (juce::int64) scrub.position());
     }
 
     // n <= kBlock samples at the song's rate

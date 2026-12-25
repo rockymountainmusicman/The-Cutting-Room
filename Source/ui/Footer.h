@@ -10,7 +10,8 @@ namespace cuttingroom
 class Reels : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    Reels() { setTooltip ("Drag to wind through the song"); setMouseCursor (juce::MouseCursor::DraggingHandCursor); }
+    Reels() { setTooltip ("Drag to pull the tape by hand and hear it: right is forwards, left is backwards. A quick pull winds further."); setMouseCursor (juce::MouseCursor::DraggingHandCursor); }
+    std::function<void()> onGrab, onLetGo;
     std::function<void (double)> onWind;                          // by this many seconds
     void set (double seconds, double length)
     {
@@ -27,19 +28,24 @@ public:
         g.setColour (look::ink);
         const float floorY = cy + 69.0f;
         g.drawLine (a.x, floorY, b.x, floorY, 2.2f);
-        reel (g, a, total > 0 ? left : 0.0f, (float) (-now * 95.0 / left));
-        reel (g, b, total > 0 ? right : 0.0f, (float) (-now * 95.0 / right));
+        reel (g, a, total > 0 ? left : 0.0f, (float) (-now * kTape / left));
+        reel (g, b, total > 0 ? right : 0.0f, (float) (-now * kTape / right));
         g.setColour (look::ink); g.fillRect (150.0f, floorY - 15.0f, 30.0f, 19.0f);
         g.setColour (look::yellow); g.fillRect (156.0f, floorY - 9.5f, 7.0f, 8.0f); g.fillRect (167.0f, floorY - 9.5f, 7.0f, 8.0f);
     }
-    void mouseDown (const juce::MouseEvent& e) override { was = e.position; }
+    void mouseDown (const juce::MouseEvent& e) override { was = e.position; time = juce::Time::getMillisecondCounterHiRes(); pace = 0; if (onGrab) onGrab(); }
+    void mouseUp (const juce::MouseEvent&) override { if (onLetGo) onLetGo(); }
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (onWind) onWind ((e.position.x - was.x) * 0.05);
-        was = e.position;
+        // the tape moves with the mouse, at the speed the reels show. A quick pull goes up to three times as far.
+        const double by = e.position.x - was.x, ms = juce::Time::getMillisecondCounterHiRes(), took = juce::jmax (4.0, ms - time) * 0.001;
+        pace += juce::jmin (1.0, took / 0.05) * (std::abs (by) / took - pace);
+        if (onWind) onWind (by / kTape * (1.0 + juce::jlimit (0.0, 2.0, (pace - 300.0) / 300.0)));
+        was = e.position; time = ms;
     }
 private:
-    double now = -1, total = 0; juce::Point<float> was;
+    static constexpr double kTape = 95.0;                         // this much tape goes by in a second
+    double now = -1, total = 0, time = 0, pace = 0; juce::Point<float> was;
     static void reel (juce::Graphics& g, juce::Point<float> c, float tape, float angle)
     {
         constexpr float R = 66.0f;
