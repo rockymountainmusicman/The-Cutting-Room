@@ -18,7 +18,7 @@ FetchContent_MakeAvailable(JUCE)
 # To move to a newer Workshop, change the tag.
 FetchContent_Declare(TheWorkshopSource
     GIT_REPOSITORY https://github.com/rockymountainmusicman/TheWorkshop.git
-    GIT_TAG b2f5112d0848b03ac9fb74375e3a50a655d6d6ee
+    GIT_TAG f5b4525d35af3fc55d722542098160abd05f098a
     SOURCE_SUBDIR cmake/none)                 # only its files: its own CMakeLists.txt would build the plugin as well
 FetchContent_MakeAvailable(TheWorkshopSource)
 include(${theworkshopsource_SOURCE_DIR}/cmake/WorkshopChain.cmake)
