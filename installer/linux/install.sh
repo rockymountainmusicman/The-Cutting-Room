@@ -32,14 +32,16 @@ for d in Apps/*/; do
     rm -rf "${apps:?}/$n" "${oldapps:?}/$n" "${menu:?}/$f"
     [ "$mode" = --uninstall ] && { rm -f "$desk/$f"; echo "Removed $n"; continue; }
     mkdir -p "$apps" "$menu"; cp -R "$d" "$apps/$n"; chmod +x "$apps/$n/$n"
+    # the name people see, which can differ from the file name
+    t="$(awk -F'|' -v n="$n" '!/^#/ && $3 == n { print $2; exit }' "Umberfield Uninstaller/products.txt" 2>/dev/null || true)"; t="${t:-$n}"
     icon=""; [ -f "$apps/$n/icon.png" ] && icon="Icon=$apps/$n/icon.png"
     printf '[Desktop Entry]\nType=Application\nName=%s\nComment=Umberfield Audio\nExec="%s"\n%s\nTerminal=false\nCategories=AudioVideo;Audio;\n' \
-        "$n" "$apps/$n/$n" "$icon" | sed '/^$/d' > "${menu:?}/$f"
+        "$t" "$apps/$n/$n" "$icon" | sed '/^$/d' > "${menu:?}/$f"
     chmod +x "${menu:?}/$f"
-    echo "Installed $apps/$n (also in the applications menu)"
+    echo "Installed $t in $apps/$n (also in the applications menu)"
     want=n
     if [ "$mode" = --desktop ] || [ -e "$desk/$f" ]; then want=y      # a shortcut that is there is kept up to date
-    elif [ -z "$mode" ] && [ -t 0 ]; then read -r -p "Put a $n shortcut on the Desktop? [y/N] " want; fi
+    elif [ -z "$mode" ] && [ -t 0 ]; then read -r -p "Put a $t shortcut on the Desktop? [y/N] " want; fi
     case "$want" in [yY]*) mkdir -p "$desk"; cp "$menu/$f" "$desk/$f"; chmod +x "$desk/$f"
         gio set "$desk/$f" metadata::trusted true 2>/dev/null || true; echo "Put a shortcut on the Desktop";; esac
 done
