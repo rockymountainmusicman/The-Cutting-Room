@@ -66,7 +66,7 @@ juce::String rig (const Report& report)
         {
             if (r.findings[f].slot != i) continue;
             if (report.findings[f].on) { wanted = true; continue; }
-            for (int band : r.findings[f].bands)                    // a uFEQ shared by several findings: only this one's bands go
+            for (int band : r.findings[f].bands)                    // a Scalpel shared by several findings: only this one's bands go
                 slot.p["b" + std::to_string (band + 1) + "on"] = 0;
         }
         if (wanted) { slot.on = true; chain.push_back (slot); }

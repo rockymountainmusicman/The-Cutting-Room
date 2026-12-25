@@ -44,7 +44,7 @@ struct Slot
 inline const char* fxName (const std::string& id)
 {
     static const std::map<std::string, const char*> n {
-        { "quiet", "Quiet On The Set" }, { "gatekeeper", "GateKeeper" }, { "ufeq", "uFEQ" }, { "commander", "TheCommander" }, { "uf76", "uF76" },
+        { "quiet", "Quiet On The Set" }, { "gatekeeper", "GateKeeper" }, { "ufeq", "The Scalpel" }, { "commander", "TheCommander" }, { "uf76", "The Black and Blue" },
         { "darkone", "TheDarkOne" }, { "dynamo", "TheDynamo" }, { "wyde", "TheWyde" }, { "steward", "The Steward" }, { "spark", "Spark Exciter" },
         { "bulbs", "TheBulbs" }, { "oxyde", "Oxyde" }, { "ultimatefx", "UltimateFX" } };
     auto it = n.find (id);

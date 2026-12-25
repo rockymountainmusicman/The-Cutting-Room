@@ -164,7 +164,7 @@ inline std::vector<Candidate> compressors (int src, int sty, double rmsDb)
     if (src != srcMix)
     {
         Slot u; u.fx = "uf76"; u.job = "dynamics"; u.p = { { "attack", drums ? 0.2 : 0.45 }, { "release", drums ? 0.8 : 0.5 }, { "ratio", 0 }, { "color", 0.2 } };
-        c.push_back ({ "uF76", famOpto, u, "input", std::max (-12.0, -34 - rmsDb), 24, true, "output" });
+        c.push_back ({ "The Black and Blue", famOpto, u, "input", std::max (-12.0, -34 - rmsDb), 24, true, "output" });
         Slot f; f.fx = "commander"; f.job = "dynamics"; f.p = { { "ratio", 1 }, { "attack", drums ? 0.8 : 0.5 }, { "release", drums ? 120 : 220 }, { "colour", 25 }, { "schpf", hp } };
         c.push_back ({ "TheCommander", famFet, f, "threshold", rmsDb - 26, rmsDb + 14, false, "output" });
         dyn ("Glow Leveler", famOpto, 7, 0, 3, 10, 500, 0.4);
