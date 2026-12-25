@@ -92,8 +92,12 @@ jobs:
           [IO.File]::WriteAllBytes("$pwd\check\tone.wav", $ms.ToArray())
           $run = Start-Process $app.FullName -ArgumentList "`"$pwd\check\tone.wav`"" -PassThru
           Start-Sleep 12
+          # everything else out of the way, then the app's own window back in front
+          Add-Type -Namespace Native -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);'
+          $run.Refresh(); $window = $run.MainWindowHandle
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-          (New-Object -ComObject WScript.Shell).AppActivate($run.Id) | Out-Null; Start-Sleep 2
+          [Native.Win]::ShowWindow($window, 9) | Out-Null
+          [Native.Win]::SetWindowPos($window, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null; Start-Sleep 3
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
