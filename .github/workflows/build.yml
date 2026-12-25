@@ -52,6 +52,8 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\uninstaller\windows\UmberfieldUninstaller.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "build/TheCuttingRoom_artefacts/Release/The Cutting Room.exe" dist/
           $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(TheCuttingRoom VERSION ([0-9.]+)').Matches[0].Groups[1].Value
@@ -102,7 +104,14 @@ jobs:
             Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 1 -ErrorAction SilentlyContinue | Format-List Message
             throw "The app closed by itself with $($run.ExitCode)"
           }
-          Stop-Process $run
+          Stop-Process $run; $run.WaitForExit()
+
+          # the shared uninstaller came along, and taking the app off again takes everything with it
+          $shared = "$env:ProgramFiles\Umberfield Audio\Umberfield Uninstaller.exe"
+          if (-not (Test-Path $shared)) { throw 'The installer left out the Umberfield Uninstaller' }
+          Start-Process (Join-Path $app.DirectoryName 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          for ($i = 0; $i -lt 60 -and ((Test-Path $app.FullName) -or (Test-Path $shared)); $i++) { Start-Sleep -Milliseconds 500 }
+          if ((Test-Path $app.FullName) -or (Test-Path $shared)) { throw 'Uninstalling left files behind' }
 
       - uses: actions/upload-artifact@v6
         if: always() && runner.os == 'Windows'
