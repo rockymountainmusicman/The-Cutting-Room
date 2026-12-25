@@ -1,0 +1,64 @@
+name: Build Mac
+
+# One installer for Intel and Apple Silicon Macs. Kept apart from build.yml because GitHub is short of Mac machines: when none is
+# free this run waits or fails by itself. Use "Re-run jobs" later, or Actions > Build Mac > Run workflow to try another machine.
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: GitHub Mac machine
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-15, macos-latest]
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: ${{ inputs.machine || 'macos-15-intel' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Mac installer
+        run: |
+          version=$(sed -nE 's/^project\(TheCuttingRoom VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          bash installer/mac/make-pkg.sh build/TheCuttingRoom_artefacts/Release TheCuttingRoom "The Cutting Room" "$version"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TheCuttingRoom-Mac
+          path: dist/TheCuttingRoom-Mac.pkg
+
+      # the built installer on a real Mac: install, run the app's own checks, open it, take its picture
+      - name: Check the installed app
+        timeout-minutes: 20
+        run: |
+          mkdir -p check
+          sudo installer -pkg dist/TheCuttingRoom-Mac.pkg -target /
+          app="/Applications/Umberfield Audio/The Cutting Room.app"
+          "$app/Contents/MacOS/The Cutting Room" --self-test
+
+          "$app/Contents/MacOS/The Cutting Room" & pid=$!
+          sleep 12; screencapture -x check/app.png || true
+          kill -0 $pid || { echo "The app closed by itself"; exit 1; }
+          kill $pid
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: check-Mac
+          path: check

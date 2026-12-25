@@ -1,0 +1,111 @@
+name: Build
+
+# Windows and Linux. The Mac has its own workflow (build-mac.yml), so a shortage of GitHub's Mac machines cannot hold this up.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# a newer push to the same branch cancels the older run that is still going
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-24.04, name: Linux }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libgl1-mesa-dev
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      # 4 at a time: without a number, make starts every compile at once and Linux runs out of memory
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Linux package
+        if: runner.os == 'Linux'
+        run: bash installer/linux/make-tar.sh build/TheCuttingRoom_artefacts/Release TheCuttingRoom
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "build/TheCuttingRoom_artefacts/Release/The Cutting Room.exe" dist/
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(TheCuttingRoom VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyVersion=$version" installer\TheCuttingRoom.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item installer/Output/TheCuttingRoom-Setup.exe dist/
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TheCuttingRoom-${{ matrix.name }}
+          path: |
+            dist/TheCuttingRoom-Setup.exe
+            dist/TheCuttingRoom-Linux.tar.gz
+
+      # the built installer on a real Windows: install, run the app's own checks, open it, take its picture
+      - name: Check the installed app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          New-Item -ItemType Directory -Force check | Out-Null
+          $setup = Start-Process dist\TheCuttingRoom-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer stopped with $($setup.ExitCode)" }
+          $app = Get-ChildItem $env:ProgramFiles, $env:LOCALAPPDATA -Recurse -File -Filter 'The Cutting Room.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw 'The installer left out the app' }
+
+          $test = Start-Process $app.FullName -ArgumentList '--self-test' -PassThru -Wait -RedirectStandardOutput check\self-test.txt
+          Get-Content check\self-test.txt
+          if ($test.ExitCode -ne 0) { throw "The app's own checks stopped with $($test.ExitCode)" }
+
+          # a short tone, opened the way Explorer does it
+          $rate = 44100; $n = $rate * 8; $ms = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $ms
+          $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36 + $n * 4)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $w.Write(16); $w.Write([int16]1); $w.Write([int16]2)
+          $w.Write($rate); $w.Write($rate * 4); $w.Write([int16]4); $w.Write([int16]16); $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]($n * 4))
+          for ($i = 0; $i -lt $n; $i++) { $v = [int16](12000 * [Math]::Sin($i * 0.03) * [Math]::Abs([Math]::Sin($i * 0.00004))); $w.Write($v); $w.Write($v) }
+          [IO.File]::WriteAllBytes("$pwd\check\tone.wav", $ms.ToArray())
+          $run = Start-Process $app.FullName -ArgumentList "`"$pwd\check\tone.wav`"" -PassThru
+          Start-Sleep 12
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+          (New-Object -ComObject WScript.Shell).AppActivate($run.Id) | Out-Null; Start-Sleep 2
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          $shot.Save("$pwd\check\app.png")
+          [System.Drawing.Icon]::ExtractAssociatedIcon($app.FullName).ToBitmap().Save("$pwd\check\icon.png")
+          if ($run.HasExited) {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 1 -ErrorAction SilentlyContinue | Format-List Message
+            throw "The app closed by itself with $($run.ExitCode)"
+          }
+          Stop-Process $run
+
+      - uses: actions/upload-artifact@v6
+        if: always() && runner.os == 'Windows'
+        with:
+          name: check-Windows
+          path: check
